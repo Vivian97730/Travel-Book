@@ -43,6 +43,10 @@
   border-radius: 0.95rem;
   background: rgba(255, 255, 255, 0.09);
 }
+.trip-forecast-day[aria-current="date"] {
+  border-color: var(--lime);
+  box-shadow: inset 0 0 0 2px var(--lime);
+}
 .trip-forecast-day time { display: block; font-size: 0.83rem; font-weight: 750; }
 .trip-forecast-day time small { font-size: 0.65rem; }
 .trip-forecast-city,
