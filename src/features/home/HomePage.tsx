@@ -1,10 +1,12 @@
 import { CacheControls, useCacheRevision } from "../cache/CacheContext";
 import { useEffect, useMemo, useRef, useState } from "react";
+import type { ItineraryRepository } from "../itinerary/itineraryRepository";
 import { Icon } from "../../components/Icon";
 import heroImage from "../../../dist/assets/hero-winter-pine.jpg";
 import { formatDepartureCountdown, isDeparturePending } from "./countdown";
 import type { HomeRepository } from "./homeRepository";
 import type { FactIcon, FlightLeg, FlightSummary, TravelFact, TripHome, WeatherState } from "./types";
+import { TripForecast } from "./TripForecast";
 import { loadCurrentWeather, weatherDescription } from "./weatherService";
 
 interface FactFormValue {
@@ -100,7 +102,10 @@ function FlightAirport({ leg }: { leg: FlightLeg }) {
   </div>;
 }
 
-export function HomePage({ repository, online }: { repository: HomeRepository; online: boolean }) {
+export function HomePage({ repository, online, tripDates, itinerary }: {
+  repository: HomeRepository; online: boolean; tripDates?: { startDate: string; endDate: string };
+  itinerary?: Pick<ItineraryRepository, "getDay">;
+}) {
   const [loadFailed, setLoadFailed] = useState(false);
   const [home, setHome] = useState<TripHome | null>(null);
   const [facts, setFacts] = useState<TravelFact[]>([]);
@@ -241,6 +246,8 @@ export function HomePage({ repository, online }: { repository: HomeRepository; o
               </div>
               <p className="location-status"><Icon name="location" size={15} />{weatherStatus(weather, online)}</p>
             </div>
+            {tripDates && itinerary && <TripForecast {...tripDates} itinerary={itinerary} online={online} now={now}
+              cacheRevision={cacheRevision} returnCity={home.flights.find((flight) => flight.direction === "回程")?.legs.at(-1)?.city ?? ""} />}
           </div>
         </article>
         <section className="card section-card" aria-labelledby="flights-title">
