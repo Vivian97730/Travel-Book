@@ -28,19 +28,20 @@ describe("home trip forecast", () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 
-  it("does not call Open-Meteo before the forecast window or after the trip", async () => {
+  it("does not call Open-Meteo before the forecast window or when every date is older than 92 local days", async () => {
     const fetcher = vi.fn<typeof fetch>();
     const future = await loadTripForecast(days, { now: new Date("2026-12-04T15:00:00Z"), fetcher });
-    const past = await loadTripForecast(days, { now: new Date("2027-02-16T03:00:00Z"), fetcher });
+    const past = await loadTripForecast(days, { now: new Date("2027-05-19T03:00:00Z"), fetcher });
     expect(Object.values(future).every(({ status }) => status === "upcoming")).toBe(true);
-    expect(Object.values(past).every(({ status }) => status === "past")).toBe(true);
+    expect(Object.values(past).every(({ status }) => status === "unavailable")).toBe(true);
     expect(fetcher).not.toHaveBeenCalled();
   });
 
   it("starts at local midnight 15 calendar days ahead, and uses destination time on the last day", () => {
     expect(baselineForecast(days, new Date("2027-01-20T22:59:00Z"))["2027-02-05"].status).toBe("upcoming");
     expect(baselineForecast(days, new Date("2027-01-20T23:00:00Z"))["2027-02-05"].status).toBe("pending");
-    expect(baselineForecast(days, new Date("2027-02-15T16:00:00Z"))["2027-02-15"].status).toBe("past");
+    expect(baselineForecast(days, new Date("2027-05-18T15:59:00Z"))["2027-02-15"].status).toBe("pending");
+    expect(baselineForecast(days, new Date("2027-05-18T16:00:00Z"))["2027-02-15"].status).toBe("unavailable");
   });
 
   it("batches cities without sending private itinerary data and reads each city's matching date", async () => {
@@ -61,6 +62,30 @@ describe("home trip forecast", () => {
     expect(result["2027-02-05"]).toEqual({ status: "ready", values: { code: 0, low: -1, high: 7, feelsLow: -5, feelsHigh: 4 } });
     expect(result["2027-02-06"]).toEqual({ status: "ready", values: { code: 73, low: 1, high: 9, feelsLow: null, feelsHigh: 6 } });
     expect(result["2027-02-07"]).toMatchObject({ status: "ready", values: { low: -7, feelsLow: -10 } });
+  });
+
+  it("requests only as many previous local days as needed and reads them without changing the card data", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json([
+      daily(["2027-02-05", "2027-02-06"], [-2, 1], [-7, -2]),
+      daily(["2027-02-07"], [-4], [-8]),
+    ]));
+    const result = await loadTripForecast(days.slice(0, 3), { now: new Date("2027-02-06T12:00:00Z"), fetcher });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    const url = new URL(String(fetcher.mock.calls[0][0]));
+    expect(url.searchParams.get("past_days")).toBe("1");
+    expect(result["2027-02-05"]).toMatchObject({ status: "ready", values: { low: -2, feelsLow: -7 } });
+    expect(result["2027-02-06"].status).toBe("ready");
+    expect(result["2027-02-07"].status).toBe("ready");
+  });
+
+  it("still loads returned dates after the trip if they are within the destination's 92-day window", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json(daily(["2027-02-15"], [14], [11])));
+    const result = await loadTripForecast(days, { now: new Date("2027-05-18T15:59:00Z"), fetcher });
+    const url = new URL(String(fetcher.mock.calls[0][0]));
+    expect(url.searchParams.get("past_days")).toBe("92");
+    expect(url.searchParams.get("latitude")).toBe("25.0797");
+    expect(result["2027-02-14"].status).toBe("unavailable");
+    expect(result["2027-02-15"]).toMatchObject({ status: "ready", values: { low: 14, feelsLow: 11 } });
   });
 
   it("accepts the single-city object and leaves dates beyond the horizon untouched", async () => {

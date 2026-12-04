@@ -121,7 +121,6 @@ export function TripForecastStrip({ days, values, online, today }: {
 }
 
 function DayDetails({ state, online }: { state: DayForecast; online: boolean }) {
-  if (state.status === "past") return <span className="trip-forecast-status">已過預報日期</span>;
   if (state.status === "upcoming") return <span className="trip-forecast-status">尚未提供</span>;
   if (!online) return <span className="trip-forecast-status">離線無法更新</span>;
   if (state.status === "unknownCity") return <span className="trip-forecast-status">無此城市預報</span>;
