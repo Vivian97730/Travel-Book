@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ItineraryRepository } from "../itinerary/itineraryRepository";
 import { Icon } from "../../components/Icon";
 import {
@@ -62,7 +62,13 @@ export function TripForecast({ startDate, endDate, online, now, itinerary, retur
     !cities ? { status: "pending" }
       : baseline[date].status === "pending" && data?.days === days ? data.values[date] ?? baseline[date] : baseline[date],
   ]));
-  return <TripForecastStrip days={days} values={display} online={online} />;
+  return <TripForecastStrip days={days} values={display} online={online} today={deviceDate(now)} />;
+}
+
+function deviceDate(now: Date) {
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${now.getFullYear()}-${month}-${day}`;
 }
 
 function dayLabel(date: string) {
@@ -74,16 +80,29 @@ function degrees(value: number | null) {
   return value === null ? "—" : `${Math.round(value).toString().replace("-", "−")}°`;
 }
 
-export function TripForecastStrip({ days, values, online }: {
-  days: readonly ForecastDay[]; values: TripForecastByDate; online: boolean;
+export function TripForecastStrip({ days, values, online, today }: {
+  days: readonly ForecastDay[]; values: TripForecastByDate; online: boolean; today?: string;
 }) {
+  const stripRef = useRef<HTMLUListElement>(null);
+  const positioned = useRef(false);
+  useLayoutEffect(() => {
+    const strip = stripRef.current;
+    if (!strip || positioned.current) return;
+    positioned.current = true;
+    const current = strip.querySelector('[aria-current="date"]');
+    if (!current) return;
+    // Keep yesterday at the left edge when possible; let the strip clamp at the ends.
+    const anchor = current.previousElementSibling ?? current;
+    strip.scrollLeft += anchor.getBoundingClientRect().left - strip.getBoundingClientRect().left;
+  }, [days, today]);
+
   if (!days.length) return null;
   return <section className="trip-forecast" aria-labelledby="trip-forecast-title">
     <header className="trip-forecast-header">
       <h3 id="trip-forecast-title"><Icon name="calendar" size={17} />旅程天氣預報</h3>
       <span>{dayLabel(days[0].date)}–{dayLabel(days[days.length - 1].date)} · {days.length} 天</span>
     </header>
-    <ul className="trip-forecast-days" tabIndex={0} aria-label="每日預報，可左右捲動" onKeyDown={(event) => {
+    <ul ref={stripRef} className="trip-forecast-days" tabIndex={0} aria-label="每日預報，可左右捲動" onKeyDown={(event) => {
       if (event.target !== event.currentTarget) return;
       const strip = event.currentTarget;
       if (event.key === "End" || event.key === "Home") {
@@ -91,7 +110,7 @@ export function TripForecastStrip({ days, values, online }: {
         strip.scrollLeft = event.key === "End" ? strip.scrollWidth : 0;
       }
     }}>
-      {days.map(({ date, city }) => <li key={date} className="trip-forecast-day">
+      {days.map(({ date, city }) => <li key={date} className="trip-forecast-day" aria-current={date === today ? "date" : undefined}>
         <time dateTime={date}>{dayLabel(date)} <small>{weekdays[new Date(date).getUTCDay()]}</small></time>
         <span className="trip-forecast-city" title={city}>{city}</span>
         <DayDetails state={values[date] ?? { status: "pending" }} online={online} />
