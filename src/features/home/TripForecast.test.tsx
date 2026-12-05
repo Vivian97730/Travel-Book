@@ -37,6 +37,14 @@ describe("homepage weather forecast strip", () => {
     expect(outside).not.toContain('aria-current="date"');
   });
 
+  it("shows earlier temperatures in the same format, without a historical label", () => {
+    const html = renderToStaticMarkup(<TripForecastStrip days={days} values={values} online today="2027-02-06" />);
+    expect(html).toContain('dateTime="2027-02-05"');
+    expect(html).toContain("0° / 6°");
+    expect(html).toContain("體感 −3° / —");
+    expect(html).not.toMatch(/歷史天氣|已過預報日期/);
+  });
+
   it("does not display stale temperature as a fresh forecast when offline", () => {
     const html = renderToStaticMarkup(<TripForecastStrip days={days} values={values} online={false} />);
     expect(html).toContain("離線無法更新");

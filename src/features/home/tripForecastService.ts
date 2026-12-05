@@ -3,6 +3,7 @@ import { buildDateWindow } from "../itinerary/dateWindow";
 const startDate = "2027-02-05";
 const endDate = "2027-02-15";
 const forecastDays = 16;
+const maxPastDays = 92;
 const dayMilliseconds = 86_400_000;
 
 const destinations = {
@@ -37,7 +38,7 @@ export interface ForecastTemperatures {
   code: number | null;
 }
 export type DayForecast =
-  | { status: "upcoming" | "past" | "pending" | "unavailable" | "unknownCity" }
+  | { status: "upcoming" | "pending" | "unavailable" | "unknownCity" }
   | { status: "ready"; values: ForecastTemperatures };
 export type TripForecastByDate = Record<string, DayForecast>;
 
@@ -80,9 +81,10 @@ function dayDifference(date: string, today: string): number {
   return (Date.parse(date) - Date.parse(today)) / dayMilliseconds;
 }
 
-export function baselineForecast(days: readonly ForecastDay[], now: Date): TripForecastByDate {
+function forecastWindow(days: readonly ForecastDay[], now: Date) {
   const todayByZone = new Map<string, string>();
-  return Object.fromEntries(days.map((day): [string, DayForecast] => {
+  let pastDays = 0;
+  const values = Object.fromEntries(days.map((day): [string, DayForecast] => {
     if (!day.destination) return [day.date, { status: "unknownCity" }];
     const zone = destinations[day.destination].zone;
     let today = todayByZone.get(zone);
@@ -91,8 +93,16 @@ export function baselineForecast(days: readonly ForecastDay[], now: Date): TripF
       todayByZone.set(zone, today);
     }
     const delta = dayDifference(day.date, today);
-    return [day.date, { status: delta < 0 ? "past" : delta >= forecastDays ? "upcoming" : "pending" }];
+    if (delta < -maxPastDays) return [day.date, { status: "unavailable" }];
+    if (delta >= forecastDays) return [day.date, { status: "upcoming" }];
+    pastDays = Math.max(pastDays, -delta);
+    return [day.date, { status: "pending" }];
   }));
+  return { values, pastDays };
+}
+
+export function baselineForecast(days: readonly ForecastDay[], now: Date): TripForecastByDate {
+  return forecastWindow(days, now).values;
 }
 
 function record(value: unknown): Record<string, unknown> | undefined {
@@ -129,7 +139,7 @@ export async function loadTripForecast(
     now?: Date; fetcher?: typeof fetch; signal?: AbortSignal;
   } = {},
 ): Promise<TripForecastByDate> {
-  const result = baselineForecast(days, now);
+  const { values: result, pastDays } = forecastWindow(days, now);
   const pending = days.filter((day): day is ForecastDay & { destination: ForecastDestination } =>
     day.destination !== null && result[day.date].status === "pending");
   if (!pending.length) return result;
@@ -142,6 +152,7 @@ export async function loadTripForecast(
     timezone: "auto",
     daily: dailyFields.join(","),
   });
+  if (pastDays > 0) query.set("past_days", String(pastDays));
 
   try {
     const response = await fetcher(`https://api.open-meteo.com/v1/forecast?${query}`, { signal });
