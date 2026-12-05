@@ -228,10 +228,10 @@ export function HomePage({ repository, online, tripDates, itinerary }: {
 
   return (
     <>
-    <main id="main" className="screen">
+    <main id="main" className="screen home-screen">
       <header className="page-heading"><div><p className="eyebrow">Trip overview</p><h1>旅程首頁</h1></div></header>
       <section className="home-grid">
-        <article className="card hero-card">
+        <article className="card hero-card home-hero">
           <img className="hero-illustration" src={heroImage} alt="" aria-hidden="true" />
           <div className="hero-veil" />
           <div className="hero-copy">
